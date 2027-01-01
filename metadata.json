@@ -1,0 +1,6 @@
+{
+  "name": "Atelier Form — 3D Intimates Showcase",
+  "description": "Interactive 3D underwear and intimates product showcase with tailored studio lighting, fabric swatches, custom waistband branding, and motion support testing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
