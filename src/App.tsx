@@ -39,8 +39,9 @@ import {
   requestPhoneShakePermission,
   type ShakePermissionStatus,
 } from './engine/shakeSensor';
+import { downloadBlenderMpfb2Kit } from './engine/blenderExportKit';
 import { playStudioTone } from './engine/sound';
-import { PhotoModelStage, type StageInteractionMode } from './scene/PhotoModelStage';
+import { StudioModelStage, type StageInteractionMode } from './scene/StudioModelStage';
 
 const CAMPAIGN_STORAGE_KEY = 'atelier-form-campaign-v3';
 const SAVED_LOOKS_KEY = 'atelier-form-saved-looks-v3';
@@ -116,12 +117,14 @@ export default function App() {
   const [testCount, setTestCount] = useState<number>(0);
   const [statusNotice, setStatusNotice] = useState<string>('');
   const [shakeStatus, setShakeStatus] = useState<ShakePermissionStatus>('idle');
+  const [customGltfName, setCustomGltfName] = useState<string | null>(null);
 
   const canvasMountRef = useRef<HTMLDivElement | null>(null);
-  const stageRef = useRef<PhotoModelStage | null>(null);
+  const stageRef = useRef<StudioModelStage | null>(null);
   const hotspotUpdaterRef = useRef<((positions: HotspotScreenPosition[]) => void) | null>(null);
   const soundEnabledRef = useRef(soundEnabled);
   const shakeDetectorRef = useRef(createShakeDetectorState());
+  const passiveOrbitSyncRef = useRef(false);
   soundEnabledRef.current = soundEnabled;
 
   const activeStyle = useMemo(() => getGarmentById(styleId), [styleId]);
@@ -155,12 +158,12 @@ export default function App() {
     [],
   );
 
-  // Mount isolated photorealistic WebGL stage once
+  // Mount isolated volumetric 3D WebGL stage once
   useEffect(() => {
     const mount = canvasMountRef.current;
     if (!mount) return;
 
-    const stage = new PhotoModelStage(
+    const stage = new StudioModelStage(
       mount,
       {
         styleId,
@@ -187,8 +190,8 @@ export default function App() {
           playStudioTone('impulse', soundEnabledRef.current);
         },
         onViewSideSwiped: (nextSide) => {
+          passiveOrbitSyncRef.current = true;
           setViewSide(nextSide);
-          playStudioTone('switch', soundEnabledRef.current);
         },
         onZoomChange: (zoom) => {
           setLiveZoom(zoom);
@@ -217,6 +220,10 @@ export default function App() {
   }, [outfitId]);
 
   useEffect(() => {
+    if (passiveOrbitSyncRef.current) {
+      passiveOrbitSyncRef.current = false;
+      return;
+    }
     stageRef.current?.setViewSide(viewSide, true);
   }, [viewSide]);
 
@@ -482,6 +489,41 @@ export default function App() {
     }
   }, [flashNotice]);
 
+  const handleImportGltfFile = useCallback(
+    async (file: File) => {
+      if (!stageRef.current) return;
+      try {
+        const report = await stageRef.current.loadCustomGltfFile(file);
+        setCustomGltfName(report.sourceName);
+        playStudioTone('switch', soundEnabledRef.current);
+        const extras: string[] = [];
+        if (report.skinMeshes > 0) extras.push(`${report.skinMeshes} skin`);
+        if (report.hairCardMeshes > 0) extras.push(`${report.hairCardMeshes} hair`);
+        if (report.nativeGarmentMeshes > 0) extras.push(`${report.nativeGarmentMeshes} native outfit`);
+        const suffix = extras.length > 0 ? ` · ${extras.join(', ')}` : '';
+        flashNotice(
+          `Loaded 3D GLB: ${report.sourceName} (${report.triangleCount.toLocaleString()} tris${suffix})`,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : 'Unable to parse GLB file';
+        flashNotice(`GLB import failed: ${msg}`);
+      }
+    },
+    [flashNotice],
+  );
+
+  const handleDownloadBlenderKit = useCallback(() => {
+    downloadBlenderMpfb2Kit();
+    flashNotice('Downloaded Blender MPFB2 export script (bikini_mpfb2_export.py)');
+  }, [flashNotice]);
+
+  const handleResetReferenceModel = useCallback(() => {
+    stageRef.current?.resetToReferenceModel();
+    setCustomGltfName(null);
+    playStudioTone('switch', soundEnabledRef.current);
+    flashNotice('Restored studio 3D anatomical reference model');
+  }, [flashNotice]);
+
   const handleToggleFullscreen = useCallback(() => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen?.().catch(() => {});
@@ -579,10 +621,20 @@ export default function App() {
       data-look={studioLookId}
       data-motion={motionMode}
     >
-      {/* Dedicated isolated WebGL photorealistic interactive stage */}
+      {/* Dedicated isolated WebGL 3D Studio Stage (also accepts direct .glb/.gltf drag-and-drop) */}
       <div
         ref={canvasMountRef}
         data-testid="atelier-3d-viewport"
+        onDragOver={(e) => {
+          e.preventDefault();
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          const file = e.dataTransfer.files?.[0];
+          if (file && /\.(glb|gltf)$/i.test(file.name)) {
+            void handleImportGltfFile(file);
+          }
+        }}
         className={`absolute inset-0 w-full h-full ${
           interactionMode === 'turn' ? 'cursor-ew-resize' : 'cursor-grab active:cursor-grabbing'
         }`}
@@ -706,8 +758,8 @@ export default function App() {
 
         <p className="hidden sm:block text-xs text-[#A6A09C] pointer-events-none text-right">
           {interactionMode === 'turn'
-            ? 'Swipe horizontally to turn model · Scroll to zoom'
-            : `Tap or drag hotspots on ${viewSide === 'back' ? 'backside' : 'bust'} · Swipe sides to turn`}
+            ? 'Drag anywhere to orbit 360° · Scroll to zoom'
+            : `Touch or drag 3D body on ${viewSide === 'back' ? 'backside' : 'bust'} · Drag backdrop to orbit 360°`}
         </p>
         {statusNotice && (
           <p
@@ -771,6 +823,10 @@ export default function App() {
         onToggleFullscreen={handleToggleFullscreen}
         onSaveLook={handleSaveLook}
         onExportPoster={handleExportPoster}
+        customGltfName={customGltfName}
+        onImportGltfFile={handleImportGltfFile}
+        onResetReferenceModel={handleResetReferenceModel}
+        onDownloadBlenderKit={handleDownloadBlenderKit}
       />
 
       {/* Brand Campaign Customization Modal */}

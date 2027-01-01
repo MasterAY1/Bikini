@@ -15,13 +15,14 @@ import {
   Smartphone,
   Sparkles,
   Tag,
+  Upload,
   Volume2,
   VolumeX,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
 import type { ShakePermissionStatus } from '../engine/shakeSensor';
-import type { StageInteractionMode } from '../scene/PhotoModelStage';
+import type { StageInteractionMode } from '../scene/StudioModelStage';
 import {
   BODY_SIZES,
   CAMERA_PRESETS,
@@ -98,6 +99,10 @@ interface BottomDockProps {
   onToggleFullscreen: () => void;
   onSaveLook: () => void;
   onExportPoster: () => void;
+  customGltfName?: string | null;
+  onImportGltfFile?: (file: File) => void;
+  onResetReferenceModel?: () => void;
+  onDownloadBlenderKit?: () => void;
 }
 
 const TABS: { id: DockTabId; label: string; shortLabel: string; icon: typeof Shirt }[] = [
@@ -164,6 +169,10 @@ export function BottomDock({
   onToggleFullscreen,
   onSaveLook,
   onExportPoster,
+  customGltfName = null,
+  onImportGltfFile,
+  onResetReferenceModel,
+  onDownloadBlenderKit,
 }: BottomDockProps) {
   const [activeTab, setActiveTab] = useState<DockTabId>('wardrobe');
 
@@ -222,7 +231,7 @@ export function BottomDock({
             }`}
           >
             <Rotate3d className="w-3 h-3" aria-hidden="true" />
-            <span>Swipe Turn</span>
+            <span>360° Orbit</span>
           </button>
         </div>
 
@@ -829,6 +838,46 @@ export function BottomDock({
                     >
                       Impulse
                     </button>
+
+                    {onImportGltfFile && (
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border border-white/15 hover:bg-white/10 text-[#D0CBC7] whitespace-nowrap shrink-0 transition-colors cursor-pointer">
+                        <Upload className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{customGltfName ? 'Replace .GLB' : 'Load .GLB'}</span>
+                        <input
+                          type="file"
+                          accept=".glb,.gltf"
+                          className="sr-only"
+                          aria-label="Load custom 3D GLB or GLTF model"
+                          onChange={(e) => {
+                            const f = e.target.files?.[0];
+                            if (f) onImportGltfFile(f);
+                            e.currentTarget.value = '';
+                          }}
+                        />
+                      </label>
+                    )}
+
+                    {customGltfName && onResetReferenceModel && (
+                      <button
+                        type="button"
+                        onClick={onResetReferenceModel}
+                        className="px-2 py-1.5 rounded-md text-xs font-medium border border-white/15 hover:bg-white/10 text-[#EFE8DF] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                      >
+                        Reset 3D
+                      </button>
+                    )}
+
+                    {onDownloadBlenderKit && (
+                      <button
+                        type="button"
+                        onClick={onDownloadBlenderKit}
+                        title="Download Blender 4.x MPFB2 Photorealistic Digital Human Export Script"
+                        className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-medium border border-white/15 hover:bg-white/10 text-[#D0CBC7] whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                      >
+                        <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>MPFB2 Kit</span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex items-center gap-2 text-xs tabular-nums">

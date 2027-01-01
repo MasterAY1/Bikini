@@ -68,7 +68,8 @@ export function HotspotOverlay({
       {hotspots.map((spec) => {
         const isActive = activeId === spec.id;
         const isHovered = hoveredId === spec.id;
-        const alignRight = spec.side === 'left';
+        const alignRight =
+          viewSide === 'back' ? spec.side === 'right' : spec.side === 'left';
 
         return (
           <button
